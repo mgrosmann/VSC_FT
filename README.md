@@ -26,6 +26,3 @@ Répondre à un besoin concret de communication mensuelle en remplaçant la mise
 python3 -m venv venv
 source venv/bin/activate
 pip install requests reportlab qrcode pillow
-python3 -m venv venv
-source venv/bin/activate
-pip install requests reportlab qrcode pillow
