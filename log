@@ -1,0 +1,71 @@
+URL         : https://api.francetravail.io/partenaire/evenements/v1/mee/evenement/810561
+Status HTTP : 200
+ID          : 810561
+Titre       : Formation Charpentier Couvreur POEI - Réunion information collective 
+Date event  : 2027-01-27 09:00:00 CET
+Début (Paris): N/A
+Fin (Paris)  : N/A
+Établissement: Agence CLERMONT OUEST
+Lieu / CP   : Cournon-d'Auvergne / 63800
+
+--- DÉTAIL COMPLET (JSON) ---
+{
+  "id": 810561,
+  "ville": "Cournon-d'Auvergne",
+  "codePostal": "63800",
+  "codeInsee": "63124",
+  "longitude": 3.1622049808502197,
+  "latitude": 45.74858856201172,
+  "description": "Et si vous donniez un nouvel élan à votre avenir professionnel ? Devenez charpentier ou couvreur ! Vous aimez le travail manuel, construire et créer ? Vous recherchez un métier concret, qui recrute et offre de belles perspectives ? Ces métiers sont peut-être faits pour vous ! France Travail, DUFormation, le GEIQ BTP 63 et la FFB 63 s'associent pour vous proposer une belle opportunité de découvrir les métiers du bâtiment et d'acquérir un nouveau savoir-faire. Au programme : une initiation aux métiers de charpentier et de couvreur, avec la possibilité de poursuivre votre parcours par une formation en POEI du 8 mars au 5 mai 2027. L'objectif ? Vous permettre ensuite d'accéder à un titre professionnel diplômant en alternance, dans le métier que vous aurez choisi. Une occasion de développer vos compétences, de vous former à un métier d'avenir et de construire un nouveau projet professionnel ! Et si c'était le début d'une nouvelle carrière ?",
+  "heureDebut": "08:00:00",
+  "heureFin": "11:00:00",
+  "timezone": "Europe/Paris",
+  "operations": null,
+  "diplomes": null,
+  "objectifs": [
+    "Découverte secteur / métier",
+    "Découverte formation",
+    "S'informer"
+  ],
+  "publics": [
+    "Tout public"
+  ],
+  "type": "Réunion d'information",
+  "benefices": [
+    "Formation assurée",
+    "Temps complet",
+    "Formation financée"
+  ],
+  "modalites": [
+    "en physique"
+  ],
+  "intervenants": [],
+  "deroulement": "Au programme de la matinée : - Présentation de DUFormation et de son accompagnement ; - Découverte du parcours de formation et des débouchés professionnels ; - Visite des plateaux techniques pour découvrir concrètement les métiers et les équipements ; - Entretien individuel pour échanger sur votre projet professionnel et envisager votre entrée dans le parcours. Lieu : DUFormation - 4 rue Louis Blériot, 63800 Cournon-d'Auvergne. Que vous soyez en reconversion professionnelle, débutant ou simplement curieux de découvrir les métiers du bâtiment, cette réunion est faite pour vous. Inscrivez-vous et venez découvrir les opportunités qui s'offrent à vous !",
+  "nombrePlaceTotalDistance": 0,
+  "nombrePlaceTotalPresentiel": 15,
+  "nombreInscritDistance": 0,
+  "nombreInscritPresentiel": 0,
+  "nombrePreinscritDistance": 0,
+  "nombrePreinscritPresentiel": 0,
+  "dateEvenement": "2027-01-27T08:00:00.000+00:00",
+  "titre": "Formation Charpentier Couvreur POEI - Réunion information collective ",
+  "codesRome": [
+    "F"
+  ],
+  "multisectoriel": false,
+  "offresId": null,
+  "urlDetailEvenement": "https://mesevenementsemploi.francetravail.fr/mes-evenements-emploi/evenement/810561",
+  "libelleEtablissement": "Agence CLERMONT OUEST",
+  "libelleOrganisateurPrincipal": "France Travail",
+  "sessions": [
+    {
+      "id": 1394269,
+      "dateHeureDebut": "2027-01-27T08:00:00Z",
+      "dateHeureFin": "2027-01-27T11:00:00Z",
+      "nombrePlaceDistanceSession": null,
+      "nombrePlacePresentielSession": 15,
+      "nombreInscritDistanceSession": null,
+      "nombreInscritPresentielSession": null
+    }
+  ]
+}
