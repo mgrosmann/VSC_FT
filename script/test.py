@@ -6,8 +6,8 @@ import sys
 from zoneinfo import ZoneInfo
 import requests
 
-LOGIN_FILE = "login.json"
-DEFAULT_EVENT_ID = "817703"
+LOGIN_FILE = "config/login.json"
+DEFAULT_EVENT_ID = "809539"
 TOKEN_URL = "https://authentification-partenaire.francetravail.io/connexion/oauth2/access_token?realm=/partenaire"
 API_DETAIL_URL = (
     "https://api.francetravail.io/partenaire/evenements/v1/mee/evenement"

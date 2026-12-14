@@ -3,8 +3,9 @@ import calendar
 import csv
 from datetime import datetime
 import json
+from pathlib import Path
 import re
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import requests
 
 TOKEN_URL = "https://authentification-partenaire.francetravail.io/connexion/oauth2/access_token?realm=/partenaire"
@@ -13,13 +14,35 @@ API_SEARCH_URL = f"{API_BASE_URL}/mee/evenements"
 API_DETAIL_URL = f"{API_BASE_URL}/mee/evenement"
 SCOPE = "api_evenementsv1 evenements"
 
+MAX_EVENTS = 8
+MAX_MONTHS_AHEAD = 12
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_LOGIN_JSON = PROJECT_ROOT / "config" / "login.json"
+DEFAULT_OUTPUT_CSV = PROJECT_ROOT / "data" / "evenements.csv"
+
 ADRESSE_AGENCE_COURNON = (
     "Agence France Travail Cournon-d'Auvergne — 63800 Cournon-d'Auvergne"
 )
 
 
-def load_credentials():
-  with open("login.json", "r", encoding="utf-8") as f:
+def get_zoneinfo(tz_name="Europe/Paris"):
+  """Retourne une ZoneInfo si disponible, sinon le fuseau local Windows/système."""
+  key = tz_name or "Europe/Paris"
+  try:
+    return ZoneInfo(key)
+  except ZoneInfoNotFoundError:
+    if key != "Europe/Paris":
+      try:
+        return ZoneInfo("Europe/Paris")
+      except ZoneInfoNotFoundError:
+        pass
+    local_tz = datetime.now().astimezone().tzinfo
+    return local_tz
+
+
+def load_credentials(login_path=DEFAULT_LOGIN_JSON):
+  with open(login_path, "r", encoding="utf-8") as f:
     config = json.load(f)
     return config.get("Identifiant client"), config.get("Clé secrète")
 
@@ -97,15 +120,33 @@ def parse_iso_to_local(raw_dt, tz_local):
   try:
     dt = datetime.fromisoformat(str(raw_dt).replace("Z", "+00:00"))
     if dt.tzinfo is None:
-      dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+      dt = dt.replace(tzinfo=get_zoneinfo("UTC"))
     return dt.astimezone(tz_local)
   except Exception:
     return None
 
 
+def get_event_sort_dt(event):
+  """Retourne un datetime comparable pour trier les événements chronologiquement."""
+  tz_local = get_zoneinfo(event.get("timezone") or "Europe/Paris")
+  sessions = event.get("sessions") or []
+  if (
+      sessions
+      and isinstance(sessions[0], dict)
+      and sessions[0].get("dateHeureDebut")
+  ):
+    dt = parse_iso_to_local(sessions[0].get("dateHeureDebut"), tz_local)
+    if dt:
+      return dt
+  dt_ev = parse_iso_to_local(event.get("dateEvenement"), tz_local)
+  if dt_ev:
+    return dt_ev
+  return datetime.max.replace(tzinfo=tz_local)
+
+
 def format_event_dates(event):
   """Formate la date et les horaires en heure locale (Europe/Paris)."""
-  tz_local = ZoneInfo(event.get("timezone") or "Europe/Paris")
+  tz_local = get_zoneinfo(event.get("timezone") or "Europe/Paris")
   sessions = event.get("sessions") or []
 
   if (
@@ -180,20 +221,53 @@ def is_lieu_cournon(event):
   return cp == "63800" or "cournon" in ville
 
 
-def fetch_events_to_csv(output_csv="evenements.csv"):
-  while True:
-    try:
-      mois = int(input("Quel mois veux-tu récupérer ? (1 à 12) : ").strip())
-      if not 1 <= mois <= 12:
-        raise ValueError
-      annee = int(input("Pour quelle année ? (ex: 2027) : ").strip())
-      break
-    except ValueError:
-      print("⚠️ Saisis des chiffres valides.")
+def extract_event_type(event):
+  """Extrait le type d'événement (ex: Atelier, Réunion d'information)."""
+  for key in ("type", "typeEvenement", "libelleTypeEvenement", "categorie"):
+    val = event.get(key)
+    if isinstance(val, dict):
+      val = val.get("libelle") or val.get("nom") or val.get("code")
+    if val and str(val).strip():
+      return " ".join(str(val).split()).strip()
+  return "Non précisé"
 
-  _, last_day = calendar.monthrange(annee, mois)
-  date_debut = f"{annee}-{mois:02d}-01"
-  date_fin = f"{annee}-{mois:02d}-{last_day:02d}"
+
+def add_months(year, month, delta_months):
+  total = (year * 12 + (month - 1)) + delta_months
+  new_year = total // 12
+  new_month = (total % 12) + 1
+  return new_year, new_month
+
+
+def prompt_start_date():
+  """Demande une date au format YYYY-MM-DD (par défaut aujourd'hui)."""
+  today_str = datetime.now(get_zoneinfo("Europe/Paris")).strftime("%Y-%m-%d")
+  while True:
+    raw = input(
+        f"Date de début au format YYYY-MM-DD [défaut: {today_str}] : "
+    ).strip()
+    target = raw or today_str
+    try:
+      dt = datetime.strptime(target, "%Y-%m-%d").date()
+      return dt
+    except ValueError:
+      print("⚠️ Format invalide. Exemple attendu : 2027-01-04")
+
+
+def fetch_events_to_csv(output_csv=DEFAULT_OUTPUT_CSV):
+  output_csv = Path(output_csv)
+  output_csv.parent.mkdir(parents=True, exist_ok=True)
+
+  start_date = prompt_start_date()
+  start_dt_local = datetime(
+      start_date.year,
+      start_date.month,
+      start_date.day,
+      0,
+      0,
+      0,
+      tzinfo=get_zoneinfo("Europe/Paris"),
+  )
 
   print("\nAuthentification en cours...")
   client_id, client_secret = load_credentials()
@@ -205,33 +279,74 @@ def fetch_events_to_csv(output_csv="evenements.csv"):
       "Accept": "application/json",
   }
   params = {"page": 0, "size": 100}
-  payload = {
-      "dateDebut": date_debut,
-      "dateFin": date_fin,
-      "codePostal": ["63800"],
-  }
+
+  collected = []
+  seen_ids = set()
 
   print(
-      f"Recherche des événements à Cournon (63800) du {date_debut} au"
-      f" {date_fin}..."
-  )
-  response = requests.post(
-      API_SEARCH_URL, headers=headers, params=params, json=payload
+      f"Recherche des {MAX_EVENTS} prochains événements à Cournon (63800) à"
+      f" partir du {start_date.isoformat()}..."
   )
 
-  if response.status_code not in (200, 206):
-    print(f"❌ Erreur API ({response.status_code}) : {response.text}")
-    return
+  for offset in range(MAX_MONTHS_AHEAD):
+    if len(collected) >= MAX_EVENTS:
+      break
 
-  results = response.json().get("content", [])
-  if not results:
-    print("⚠️ Aucun événement trouvé pour Cournon sur cette période.")
+    yr, mo = add_months(start_date.year, start_date.month, offset)
+    _, last_day = calendar.monthrange(yr, mo)
+    month_start = f"{yr}-{mo:02d}-01"
+    if offset == 0 and start_date.day > 1:
+      month_start = start_date.isoformat()
+    month_end = f"{yr}-{mo:02d}-{last_day:02d}"
+
+    payload = {
+        "dateDebut": month_start,
+        "dateFin": month_end,
+        "codePostal": ["63800"],
+    }
+
+    response = requests.post(
+        API_SEARCH_URL, headers=headers, params=params, json=payload
+    )
+    if response.status_code not in (200, 206):
+      print(
+          f"⚠️ Erreur API sur {yr}-{mo:02d} ({response.status_code}) :"
+          f" {response.text}"
+      )
+      continue
+
+    results = response.json().get("content", [])
+    if not results:
+      continue
+
+    for event in results:
+      if not is_lieu_cournon(event):
+        continue
+      ev_dt = get_event_sort_dt(event)
+      if ev_dt < start_dt_local:
+        continue
+      ev_id = str(event.get("id") or "")
+      if ev_id and ev_id in seen_ids:
+        continue
+      if ev_id:
+        seen_ids.add(ev_id)
+      collected.append((ev_dt, event))
+
+  collected.sort(key=lambda item: item[0])
+  selected = [ev for _, ev in collected[:MAX_EVENTS]]
+
+  if not selected:
+    print(
+        "⚠️ Aucun événement trouvé à Cournon à partir de cette date sur les"
+        f" {MAX_MONTHS_AHEAD} prochains mois."
+    )
     return
 
   with open(output_csv, mode="w", encoding="utf-8-sig", newline="") as f:
     writer = csv.writer(f, delimiter=";")
     writer.writerow([
         "titre",
+        "type",
         "date",
         "heure_debut",
         "heure_fin",
@@ -247,10 +362,7 @@ def fetch_events_to_csv(output_csv="evenements.csv"):
     ])
 
     compteur = 0
-    for event in results:
-      if not is_lieu_cournon(event):
-        continue
-
+    for event in selected:
       ev_id = event.get("id")
       detail = get_event_detail(ev_id, headers)
       merged = (
@@ -260,6 +372,7 @@ def fetch_events_to_csv(output_csv="evenements.csv"):
       )
 
       titre = merged.get("titre", "Sans titre")
+      event_type = extract_event_type(merged)
       date_str, h_deb, h_fin = format_event_dates(merged)
 
       agence = merged.get("libelleEtablissement", "Non précisée")
@@ -281,6 +394,7 @@ def fetch_events_to_csv(output_csv="evenements.csv"):
 
       writer.writerow([
           titre,
+          event_type,
           date_str,
           h_deb,
           h_fin,
@@ -297,8 +411,7 @@ def fetch_events_to_csv(output_csv="evenements.csv"):
       compteur += 1
 
   print(
-      f"✅ Succès ! {compteur} événements à Cournon enregistrés dans"
-      f" '{output_csv}'."
+      f"✅ Succès ! {compteur} événements enregistrés dans '{output_csv}'."
   )
 
 
