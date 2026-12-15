@@ -219,6 +219,15 @@ def parse_date_obj(date_text):
   return None
 
 
+def escape_xml(text):
+  return (
+      str(text)
+      .replace("&", "&amp;")
+      .replace("<", "&lt;")
+      .replace(">", "&gt;")
+  )
+
+
 def format_date_fr(date_text):
   """Formate la date et l'horaire pour qu'ils ressortent visuellement."""
   if not date_text:
@@ -267,15 +276,6 @@ def resolve_adresse_affichage(adresse):
 
 def normalize_adresse_key(adresse_affichee):
   return " ".join(str(adresse_affichee or "").lower().split()).strip()
-
-
-def escape_xml(text):
-  return (
-      str(text)
-      .replace("&", "&amp;")
-      .replace("<", "&lt;")
-      .replace(">", "&gt;")
-  )
 
 
 def load_fb_url(filepath=DEFAULT_FB_URL_FILE):
@@ -611,20 +611,20 @@ def build_newsletter_pdf(
       right_x = doc_obj.leftMargin + page_w
       y_top = doc_obj.pagesize[1] - 0.45 * cm
 
-      if img_fr_repeat:
+      if img_fr_repeat and getattr(img_fr_repeat, "filename", None):
         w, h = img_fr_repeat.drawWidth, img_fr_repeat.drawHeight
         canv.drawImage(
-            img_fr_repeat.imageName,
+            img_fr_repeat.filename,
             left_x,
             y_top - h,
             width=w,
             height=h,
             mask="auto",
         )
-      if img_ft_repeat:
+      if img_ft_repeat and getattr(img_ft_repeat, "filename", None):
         w, h = img_ft_repeat.drawWidth, img_ft_repeat.drawHeight
         canv.drawImage(
-            img_ft_repeat.imageName,
+            img_ft_repeat.filename,
             right_x - w,
             y_top - h,
             width=w,
@@ -655,18 +655,18 @@ def build_newsletter_pdf(
       w_ft = img_ft_bottom.drawWidth if img_ft_bottom else 0.0
       h_ft = img_ft_bottom.drawHeight if img_ft_bottom else 0.0
 
-      if img_fr_bottom:
+      if img_fr_bottom and getattr(img_fr_bottom, "filename", None):
         canv.drawImage(
-            img_fr_bottom.imageName,
+            img_fr_bottom.filename,
             center_x - gap / 2.0 - w_fr,
             y_logos,
             width=w_fr,
             height=h_fr,
             mask="auto",
         )
-      if img_ft_bottom:
+      if img_ft_bottom and getattr(img_ft_bottom, "filename", None):
         canv.drawImage(
-            img_ft_bottom.imageName,
+            img_ft_bottom.filename,
             center_x + gap / 2.0,
             y_logos,
             width=w_ft,
