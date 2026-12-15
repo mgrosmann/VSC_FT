@@ -291,7 +291,7 @@ def extract_lieu_detaille(event):
       continue
 
     match = re.search(
-        r"\b(?:Lieu|Adresse)\s*:\s*(.+?)(?=\n|\.\s+[A-ZÀ-Ÿ]|\.$\vert{}$)",
+        r"\b(?:Lieu|Adresse)\s*:\s*(.+?)(?=\n|\.\s+[A-ZÀ-Ÿ]|\.$|$)",
         texte,
         flags=re.IGNORECASE,
     )
@@ -508,4 +508,37 @@ def fetch_events_to_csv(output_csv=DEFAULT_OUTPUT_CSV):
       lieu_ville = f"{ville} ({cp})"
 
       adresse = extract_lieu_detaille(merged)
-      p_phys, i_
+      p_phys, i_phys, p_dist, i_dist = extract_places_4_cols(merged)
+
+      url = merged.get("urlDetailEvenement") or (
+          f"https://mesevenementsemploi.francetravail.fr/mes-evenements-emploi/evenement/{ev_id}"
+          if ev_id
+          else "https://mesevenementsemploi.francetravail.fr"
+      )
+
+      raw_desc = merged.get("description", "")
+      clean_desc = " ".join(str(raw_desc).split())
+
+      writer.writerow([
+          titre,
+          event_type,
+          date_str,
+          h_deb,
+          h_fin,
+          agence,
+          lieu_ville,
+          adresse,
+          p_phys,
+          i_phys,
+          p_dist,
+          i_dist,
+          url,
+          clean_desc,
+      ])
+      compteur += 1
+
+  print(f"✅ Succès ! {compteur} événements enregistrés dans '{output_csv}'.")
+
+
+if __name__ == "__main__":
+  fetch_events_to_csv()
