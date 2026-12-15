@@ -19,25 +19,19 @@ jobs:
       - name: Installer les dependances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-
-      - name: Creer config/login.json depuis le secret
-        env:
-          SECRET_LOGIN: ${{ secrets.SECRET_LOGIN }}
-        run: |
-          mkdir -p config
-          printf '%s\n' "$SECRET_LOGIN" > config/login.json
+          if [ -f "requirements.txt" ]; then
+            pip install -r requirements.txt
+          else
+            pip install requests qrcode Pillow reportlab
+          fi
 
       - name: Executer les scripts de la newsletter
+        env:
+          SECRET_LOGIN: ${{ secrets.SECRET_LOGIN }}
         run: |
           python script/import_info_month.py
           python script/get_description.py
           python script/make_pdf.py
-
-      - name: Supprimer config/login.json du runner
-        if: always()
-        run: |
-          rm -f config/login.json
 
       - name: Publier le PDF en telechargement (Artifact)
         uses: actions/upload-artifact@v4
