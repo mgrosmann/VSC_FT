@@ -16,11 +16,12 @@ API_SEARCH_URL = f"{API_BASE_URL}/mee/evenements"
 API_DETAIL_URL = f"{API_BASE_URL}/mee/evenement"
 SCOPE = "api_evenementsv1 evenements"
 
-MAX_EVENTS = 8
+DEFAULT_MAX_EVENTS = 8
 MAX_MONTHS_AHEAD = 12
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOGIN_JSON = PROJECT_ROOT / "config" / "login.json"
+DEFAULT_OPTION_TXT = PROJECT_ROOT / "option.txt"
 DEFAULT_OUTPUT_CSV = PROJECT_ROOT / "data" / "evenements.csv"
 
 ADRESSE_AGENCE_COURNON = (
@@ -81,6 +82,43 @@ def load_credentials(login_path=DEFAULT_LOGIN_JSON):
       "Identifiants introuvables : définis le secret/variable d'environnement "
       "SECRET_LOGIN ou fournis config/login.json."
   )
+
+
+def load_options(option_path=DEFAULT_OPTION_TXT):
+  """Lit option.txt à la racine (date='YYYY-MM-DD' et nb_event='8')."""
+  options = {"date": None, "nb_event": None}
+  path = Path(option_path)
+  if not path.exists():
+    return options
+
+  with open(path, "r", encoding="utf-8") as f:
+    for raw_line in f:
+      line = raw_line.strip()
+      if not line or line.startswith("#") or "=" not in line:
+        continue
+      key, val = line.split("=", 1)
+      key = key.strip().lower()
+      val = val.strip().strip("'\"")
+      if key in ("date", "start_date"):
+        options["date"] = val or None
+      elif key in ("nb_event", "max_events", "nb_events"):
+        if val:
+          try:
+            parsed_nb = int(val)
+            if parsed_nb > 0:
+              options["nb_event"] = parsed_nb
+            else:
+              print(
+                  f"⚠️ Valeur nb_event non positive ('{val}'), valeur par défaut"
+                  " conservée."
+              )
+          except ValueError:
+            print(
+                f"⚠️ Valeur nb_event invalide ('{val}'), valeur par défaut"
+                " conservée."
+            )
+
+  return options
 
 
 def get_access_token(client_id, client_secret):
@@ -252,3 +290,39 @@ def extract_lieu_detaille(event):
 
 def is_lieu_cournon(event):
   """Vérifie que l'événement se déroule bien à Cournon (63800)."""
+  cp = str(event.get("codePostal") or "").strip()
+  ville = str(event.get("ville") or "").lower()
+  return cp == "63800" or "cournon" in ville
+
+
+def extract_event_type(event):
+  """Extrait le type d'événement (ex: Atelier, Réunion d'information)."""
+  for key in ("type", "typeEvenement", "libelleTypeEvenement", "categorie"):
+    val = event.get(key)
+    if isinstance(val, dict):
+      val = val.get("libelle") or val.get("nom") or val.get("code")
+    if val and str(val).strip():
+      return " ".join(str(val).split()).strip()
+  return "Non précisé"
+
+
+def add_months(year, month, delta_months):
+  total = (year * 12 + (month - 1)) + delta_months
+  new_year = total // 12
+  new_month = (total % 12) + 1
+  return new_year, new_month
+
+
+def prompt_start_date(option_date=None):
+  """Récupère une date YYYY-MM-DD : START_DATE/CLI > option.txt > saisie/aujourd'hui."""
+  today_str = datetime.now(get_zoneinfo("Europe/Paris")).strftime("%Y-%m-%d")
+
+  env_or_arg = os.environ.get("START_DATE", "").strip() or (
+      sys.argv[1].strip() if len(sys.argv) > 1 else ""
+  )
+  if env_or_arg:
+    try:
+      return datetime.strptime(env_or_arg, "%Y-%m-%d").date()
+    except ValueError:
+      print(
+          f"⚠️ Date START_DATE/argument invalide ('{env_or_arg}'), "
