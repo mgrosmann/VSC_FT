@@ -13,6 +13,7 @@ from reportlab.lib.enums import TA_CENTER, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
+from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     Image as RLImage,
     KeepTogether,
@@ -33,7 +34,7 @@ DEFAULT_DESC_CSV = DATA_DIR / "description.csv"
 DEFAULT_FB_URL_FILE = CONFIG_DIR / "fb.url"
 DEFAULT_OUTPUT_PDF = PROJECT_ROOT / "newsletter_cournon.pdf"
 
-ESPACE_ENTRE_BLOCS_CM = 1.25
+ESPACE_ENTRE_BLOCS_CM = 1.15
 
 JOURS_FR = [
     "lundi",
@@ -78,11 +79,17 @@ MOIS_FR_MAJ = {
 BLEU_FT = colors.HexColor("#0A1E46")
 BLEU_CLAIR = colors.HexColor("#EEF3FA")
 CORAIL_FT = colors.HexColor("#E63946")
+JAUNE_DOUX = colors.HexColor("#FFF3CD")
 GRIS_TEXTE = colors.HexColor("#2B2D42")
 GRIS_BORDURE = colors.HexColor("#D0D7DE")
 
 ADRESSE_FT_COURNON_DEFAUT = (
     "France Travail Cournon-d'Auvergne — 63800 Cournon-d'Auvergne"
+)
+
+FOOTER_TEXT = (
+    "Agence France Travail de Cournon-d'Auvergne • Retrouvez tous les"
+    " événements sur mesevenementsemploi.francetravail.fr"
 )
 
 
@@ -213,24 +220,31 @@ def parse_date_obj(date_text):
 
 
 def format_date_fr(date_text):
+  """Formate la date et l'horaire pour qu'ils ressortent visuellement."""
   if not date_text:
-    return "Date à préciser"
+    return '<font color="#E63946"><b>Date à préciser</b></font>'
 
   raw = str(date_text).strip()
   dt = parse_date_obj(raw)
   if not dt:
-    return raw.replace("-", " ")
+    return f'<font color="#E63946"><b>{escape_xml(raw.replace("-", " "))}</b></font>'
 
   jour_semaine = JOURS_FR[dt.weekday()]
   mois_nom = MOIS_FR_MIN[dt.month]
   date_lisible = f"{jour_semaine} {dt.day} {mois_nom}"
 
+  reste_horaire = ""
   for sep in (" de ", " à "):
     if sep in raw:
-      reste = raw.split(sep, 1)[1].strip()
-      return f"{date_lisible}{sep}{reste}"
+      reste_horaire = f"{sep}{raw.split(sep, 1)[1].strip()}"
+      break
 
-  return date_lisible
+  date_xml = escape_xml(date_lisible.upper())
+  horaire_xml = escape_xml(reste_horaire)
+  return (
+      f'<font size="10.2" color="#E63946"><b><u>{date_xml}</u></b></font>'
+      f'<font size="9.5" color="#0A1E46"><b>{horaire_xml}</b></font>'
+  )
 
 
 def detect_mois_annee(rows):
@@ -258,9 +272,9 @@ def normalize_adresse_key(adresse_affichee):
 def escape_xml(text):
   return (
       str(text)
-      .replace("&", "&")
-      .replace("<", "<")
-      .replace(">", ">")
+      .replace("&", "&amp;")
+      .replace("<", "&lt;")
+      .replace(">", "&gt;")
   )
 
 
@@ -382,6 +396,29 @@ def _make_card_table(card_rows, num_session_rows, *_):
   return card_table
 
 
+class _NumberedCanvas(canvas.Canvas):
+  """Canvas permettant d'afficher le rappel en fin de dernière page."""
+
+  def __init__(self, *args, footer_draw_fn=None, **kwargs):
+    super().__init__(*args, **kwargs)
+    self._saved_page_states = []
+    self._footer_draw_fn = footer_draw_fn
+
+  def showPage(self):
+    self._saved_page_states.append(dict(self.__dict__))
+    self._startPage()
+
+  def save(self):
+    num_pages = len(self._saved_page_states)
+    for state in self._saved_page_states:
+      self.__dict__.update(state)
+      is_last_page = self._pageNumber == num_pages
+      if is_last_page and callable(self._footer_draw_fn):
+        self._footer_draw_fn(self)
+      super().showPage()
+    super().save()
+
+
 def build_newsletter_pdf(
     csv_file=DEFAULT_CSV_FILE,
     desc_csv=DEFAULT_DESC_CSV,
@@ -410,15 +447,9 @@ def build_newsletter_pdf(
   temp_files = []
 
   try:
-    doc = SimpleDocTemplate(
-        str(out_path),
-        pagesize=A4,
-        rightMargin=1.2 * cm,
-        leftMargin=1.2 * cm,
-        topMargin=0.65 * cm,
-        bottomMargin=0.8 * cm,
-    )
     page_w = 18.6 * cm
+    top_margin_cm = 1.65
+    bottom_margin_cm = 2.05
 
     styles = getSampleStyleSheet()
 
@@ -509,10 +540,12 @@ def build_newsletter_pdf(
         "SessionMeta",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.5,
-        leading=10.8,
+        fontSize=9.3,
+        leading=12.5,
         textColor=BLEU_FT,
-        spaceAfter=1.5,
+        backColor=JAUNE_DOUX,
+        borderPadding=(2.5, 6, 2.5, 6),
+        spaceAfter=2.5,
     )
 
     event_places_style = ParagraphStyle(
@@ -546,18 +579,6 @@ def build_newsletter_pdf(
         spaceAfter=1,
     )
 
-    footer_style = ParagraphStyle(
-        "Footer",
-        parent=styles["Normal"],
-        fontName="Helvetica-Oblique",
-        fontSize=7.8,
-        leading=10.0,
-        textColor=colors.grey,
-        alignment=TA_CENTER,
-    )
-
-    elements = []
-
     img_fr = prepare_rl_image(
         PICTURE_DIR / "FR.webp", max_height=1.25 * cm, temp_files=temp_files
     )
@@ -568,6 +589,102 @@ def build_newsletter_pdf(
         PICTURE_DIR / "fb_logo.webp", max_height=0.8 * cm, temp_files=temp_files
     )
     qr_fb = generate_qr_rl_image(fb_url, size_cm=1.5, temp_files=temp_files)
+
+    img_fr_repeat = prepare_rl_image(
+        PICTURE_DIR / "FR.webp", max_height=0.95 * cm, temp_files=temp_files
+    )
+    img_ft_repeat = prepare_rl_image(
+        PICTURE_DIR / "ft.webp", max_height=0.9 * cm, temp_files=temp_files
+    )
+
+    img_fr_bottom = prepare_rl_image(
+        PICTURE_DIR / "FR.webp", max_height=1.0 * cm, temp_files=temp_files
+    )
+    img_ft_bottom = prepare_rl_image(
+        PICTURE_DIR / "ft.webp", max_height=0.95 * cm, temp_files=temp_files
+    )
+
+    def draw_repeated_top_logos(canv, doc_obj):
+      """Dessine le même rappel de logos en haut de chaque page (dès la page 2)."""
+      canv.saveState()
+      left_x = doc_obj.leftMargin
+      right_x = doc_obj.leftMargin + page_w
+      y_top = doc_obj.pagesize[1] - 0.45 * cm
+
+      if img_fr_repeat:
+        w, h = img_fr_repeat.drawWidth, img_fr_repeat.drawHeight
+        canv.drawImage(
+            img_fr_repeat.imageName,
+            left_x,
+            y_top - h,
+            width=w,
+            height=h,
+            mask="auto",
+        )
+      if img_ft_repeat:
+        w, h = img_ft_repeat.drawWidth, img_ft_repeat.drawHeight
+        canv.drawImage(
+            img_ft_repeat.imageName,
+            right_x - w,
+            y_top - h,
+            width=w,
+            height=h,
+            mask="auto",
+        )
+
+      canv.setStrokeColor(GRIS_BORDURE)
+      canv.setLineWidth(0.5)
+      canv.line(left_x, y_top - 1.05 * cm, right_x, y_top - 1.05 * cm)
+      canv.restoreState()
+
+    def draw_last_page_footer(canv):
+      """Dessine le rappel de fin ancré tout en bas de la dernière page."""
+      canv.saveState()
+      left_x = 1.2 * cm
+      center_x = left_x + page_w / 2.0
+      y_text = 0.45 * cm
+      y_logos = 0.75 * cm
+
+      canv.setFont("Helvetica-Oblique", 7.8)
+      canv.setFillColor(colors.grey)
+      canv.drawCentredString(center_x, y_text, FOOTER_TEXT)
+
+      gap = 0.4 * cm
+      w_fr = img_fr_bottom.drawWidth if img_fr_bottom else 0.0
+      h_fr = img_fr_bottom.drawHeight if img_fr_bottom else 0.0
+      w_ft = img_ft_bottom.drawWidth if img_ft_bottom else 0.0
+      h_ft = img_ft_bottom.drawHeight if img_ft_bottom else 0.0
+
+      if img_fr_bottom:
+        canv.drawImage(
+            img_fr_bottom.imageName,
+            center_x - gap / 2.0 - w_fr,
+            y_logos,
+            width=w_fr,
+            height=h_fr,
+            mask="auto",
+        )
+      if img_ft_bottom:
+        canv.drawImage(
+            img_ft_bottom.imageName,
+            center_x + gap / 2.0,
+            y_logos,
+            width=w_ft,
+            height=h_ft,
+            mask="auto",
+        )
+      canv.restoreState()
+
+    doc = SimpleDocTemplate(
+        str(out_path),
+        pagesize=A4,
+        rightMargin=1.2 * cm,
+        leftMargin=1.2 * cm,
+        topMargin=top_margin_cm * cm,
+        bottomMargin=bottom_margin_cm * cm,
+    )
+
+    elements = []
 
     safe_fb_href = escape_xml(fb_url)
     safe_fb_label = escape_xml(fb_url)
@@ -730,10 +847,7 @@ def build_newsletter_pdf(
         for s_num, (idx, row) in enumerate(sessions, start=1):
           url = (row.get("url") or "").strip()
           raw_date = (row.get("date") or "Date à préciser").strip()
-          date_str = escape_xml(format_date_fr(raw_date))
-          lieu = escape_xml(
-              (row.get("lieu") or "Cournon-d'Auvergne (63800)").strip()
-          )
+          date_badge_xml = format_date_fr(raw_date)
           adresse_affichee = resolve_adresse_affichage(row.get("adresse", ""))
           places_xml = "<br/>".join(
               escape_xml(part)
@@ -742,7 +856,7 @@ def build_newsletter_pdf(
 
           session_left = [
               Paragraph(
-                  f"• Créneau {s_num} : {date_str}   |   Lieu : {lieu}",
+                  f"• Créneau {s_num} : {date_badge_xml}",
                   session_meta_style,
               ),
               Paragraph(places_xml, event_places_style),
@@ -797,8 +911,6 @@ def build_newsletter_pdf(
               )
           )
         else:
-          # Évite uniquement d'avoir le titre + en-tête tout seul sans le 1er créneau,
-          # tout en laissant la table se poursuivre naturellement sur la page suivante.
           elements.extend(prefix_items)
           elements.append(
               KeepTogether([
@@ -829,40 +941,22 @@ def build_newsletter_pdf(
             elements.append(suite_table)
           elements.append(Spacer(1, ESPACE_ENTRE_BLOCS_CM * cm))
 
-    elements.append(Spacer(1, 0.2 * cm))
-    img_fr_bottom = prepare_rl_image(
-        PICTURE_DIR / "FR.webp", max_height=1.15 * cm, temp_files=temp_files
-    )
-    img_ft_bottom = prepare_rl_image(
-        PICTURE_DIR / "ft.webp", max_height=1.1 * cm, temp_files=temp_files
-    )
-    if img_fr_bottom or img_ft_bottom:
-      bottom_logo_table = Table(
-          [[img_fr_bottom or "", img_ft_bottom or ""]],
-          colWidths=[9.3 * cm, 9.3 * cm],
-      )
-      bottom_logo_table.setStyle(
-          TableStyle([
-              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-              ("ALIGN", (0, 0), (0, 0), "RIGHT"),
-              ("ALIGN", (1, 0), (1, 0), "LEFT"),
-              ("LEFTPADDING", (0, 0), (-1, -1), 10),
-              ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-              ("TOPPADDING", (0, 0), (-1, -1), 3),
-              ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-          ])
-      )
-      elements.append(bottom_logo_table)
+    def on_first_page(canv, doc_obj):
+      pass
 
-    elements.append(
-        Paragraph(
-            "Agence France Travail de Cournon-d'Auvergne • Retrouvez tous les"
-            " événements sur mesevenementsemploi.francetravail.fr",
-            footer_style,
-        )
-    )
+    def on_later_pages(canv, doc_obj):
+      draw_repeated_top_logos(canv, doc_obj)
 
-    doc.build(elements)
+    doc.build(
+        elements,
+        onFirstPage=on_first_page,
+        onLaterPages=on_later_pages,
+        canvasmaker=lambda *args, **kwargs: _NumberedCanvas(
+            *args,
+            footer_draw_fn=draw_last_page_footer,
+            **kwargs,
+        ),
+    )
     print(
         f"Newsletter PDF générée avec succès : '{out_path}' ({len(rows)}"
         " événements)."
