@@ -236,7 +236,10 @@ def format_date_fr(date_text):
   raw = str(date_text).strip()
   dt = parse_date_obj(raw)
   if not dt:
-    return f'<font color="#E63946"><b>{escape_xml(raw.replace("-", " "))}</b></font>'
+    return (
+        f'<font color="#E63946"><b>{escape_xml(raw.replace("-", " "))}'
+        "</b></font>"
+    )
 
   jour_semaine = JOURS_FR[dt.weekday()]
   mois_nom = MOIS_FR_MIN[dt.month]
@@ -448,7 +451,7 @@ def build_newsletter_pdf(
 
   try:
     page_w = 18.6 * cm
-    top_margin_cm = 1.65
+    top_margin_cm = 4.15
     bottom_margin_cm = 2.05
 
     styles = getSampleStyleSheet()
@@ -579,24 +582,6 @@ def build_newsletter_pdf(
         spaceAfter=1,
     )
 
-    img_fr = prepare_rl_image(
-        PICTURE_DIR / "FR.webp", max_height=1.25 * cm, temp_files=temp_files
-    )
-    img_ft_top = prepare_rl_image(
-        PICTURE_DIR / "ft.webp", max_height=1.15 * cm, temp_files=temp_files
-    )
-    img_fb = prepare_rl_image(
-        PICTURE_DIR / "fb_logo.webp", max_height=0.8 * cm, temp_files=temp_files
-    )
-    qr_fb = generate_qr_rl_image(fb_url, size_cm=1.5, temp_files=temp_files)
-
-    img_fr_repeat = prepare_rl_image(
-        PICTURE_DIR / "FR.webp", max_height=0.95 * cm, temp_files=temp_files
-    )
-    img_ft_repeat = prepare_rl_image(
-        PICTURE_DIR / "ft.webp", max_height=0.9 * cm, temp_files=temp_files
-    )
-
     img_fr_bottom = prepare_rl_image(
         PICTURE_DIR / "FR.webp", max_height=1.0 * cm, temp_files=temp_files
     )
@@ -604,37 +589,100 @@ def build_newsletter_pdf(
         PICTURE_DIR / "ft.webp", max_height=0.95 * cm, temp_files=temp_files
     )
 
-    def draw_repeated_top_logos(canv, doc_obj):
-      """Dessine le même rappel de logos en haut de chaque page (dès la page 2)."""
+    safe_fb_href = escape_xml(fb_url)
+    safe_fb_label = escape_xml(fb_url)
+
+    def build_top_banner_tables():
+      """Construit la ligne logos + Facebook/QR et le bandeau bleu pour chaque page."""
+      fr_img = prepare_rl_image(
+          PICTURE_DIR / "FR.webp", max_height=1.25 * cm, temp_files=temp_files
+      )
+      ft_img = prepare_rl_image(
+          PICTURE_DIR / "ft.webp", max_height=1.15 * cm, temp_files=temp_files
+      )
+      fb_img = prepare_rl_image(
+          PICTURE_DIR / "fb_logo.webp", max_height=0.8 * cm, temp_files=temp_files
+      )
+      qr_img = generate_qr_rl_image(fb_url, size_cm=1.5, temp_files=temp_files)
+
+      fb_lines = []
+      if fb_img:
+        fb_lines.append(fb_img)
+      fb_lines.append(
+          Paragraph(
+              "<b>Facebook • Scanner ou cliquer</b><br/>"
+              f'<link href="{safe_fb_href}" color="#0A1E46"><u>{safe_fb_label}</u></link>',
+              fb_text_style,
+          )
+      )
+
+      right_cell = Table(
+          [[fb_lines, "", qr_img or ""]],
+          colWidths=[6.9 * cm, 0.35 * cm, 1.65 * cm],
+      )
+      right_cell.setStyle(
+          TableStyle([
+              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+              ("ALIGN", (0, 0), (0, 0), "RIGHT"),
+              ("ALIGN", (2, 0), (2, 0), "CENTER"),
+              ("LEFTPADDING", (0, 0), (-1, -1), 0),
+              ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+              ("TOPPADDING", (0, 0), (-1, -1), 0),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+          ])
+      )
+
+      logos_tbl = Table(
+          [[fr_img or "", ft_img or "", right_cell]],
+          colWidths=[3.5 * cm, 6.2 * cm, 8.9 * cm],
+      )
+      logos_tbl.setStyle(
+          TableStyle([
+              ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+              ("ALIGN", (0, 0), (0, 0), "LEFT"),
+              ("ALIGN", (1, 0), (1, 0), "CENTER"),
+              ("ALIGN", (2, 0), (2, 0), "RIGHT"),
+              ("LEFTPADDING", (0, 0), (-1, -1), 0),
+              ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+              ("TOPPADDING", (0, 0), (-1, -1), 0),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+          ])
+      )
+
+      banner_tbl = Table(
+          [[
+              Paragraph(
+                  "FRANCE TRAVAIL — AGENCE DE COURNON-D'AUVERGNE<br/>"
+                  f'<font size="10.5">AGENDA DES ÉVÉNEMENTS À VENIR • {escape_xml(periode_titre)}</font>',
+                  header_title_style,
+              )
+          ]],
+          colWidths=[page_w],
+      )
+      banner_tbl.setStyle(
+          TableStyle([
+              ("BACKGROUND", (0, 0), (-1, -1), BLEU_FT),
+              ("TOPPADDING", (0, 0), (-1, -1), 7),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+              ("LEFTPADDING", (0, 0), (-1, -1), 12),
+              ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+          ])
+      )
+      return logos_tbl, banner_tbl
+
+    def draw_identical_header(canv, doc_obj):
+      """Dessine exactement le même bandeau complet en haut de chaque page."""
       canv.saveState()
-      left_x = doc_obj.leftMargin
-      right_x = doc_obj.leftMargin + page_w
-      y_top = doc_obj.pagesize[1] - 0.45 * cm
+      logos_tbl, banner_tbl = build_top_banner_tables()
 
-      if img_fr_repeat and getattr(img_fr_repeat, "filename", None):
-        w, h = img_fr_repeat.drawWidth, img_fr_repeat.drawHeight
-        canv.drawImage(
-            img_fr_repeat.filename,
-            left_x,
-            y_top - h,
-            width=w,
-            height=h,
-            mask="auto",
-        )
-      if img_ft_repeat and getattr(img_ft_repeat, "filename", None):
-        w, h = img_ft_repeat.drawWidth, img_ft_repeat.drawHeight
-        canv.drawImage(
-            img_ft_repeat.filename,
-            right_x - w,
-            y_top - h,
-            width=w,
-            height=h,
-            mask="auto",
-        )
+      w_top, h_top = logos_tbl.wrapOn(canv, page_w, 5 * cm)
+      w_ban, h_ban = banner_tbl.wrapOn(canv, page_w, 5 * cm)
 
-      canv.setStrokeColor(GRIS_BORDURE)
-      canv.setLineWidth(0.5)
-      canv.line(left_x, y_top - 1.05 * cm, right_x, y_top - 1.05 * cm)
+      y_top = doc_obj.pagesize[1] - 0.5 * cm - h_top
+      logos_tbl.drawOn(canv, doc_obj.leftMargin, y_top)
+
+      y_ban = y_top - 0.08 * cm - h_ban
+      banner_tbl.drawOn(canv, doc_obj.leftMargin, y_ban)
       canv.restoreState()
 
     def draw_last_page_footer(canv):
@@ -685,74 +733,6 @@ def build_newsletter_pdf(
     )
 
     elements = []
-
-    safe_fb_href = escape_xml(fb_url)
-    safe_fb_label = escape_xml(fb_url)
-
-    fb_info_lines = []
-    if img_fb:
-      fb_info_lines.append(img_fb)
-    fb_info_lines.append(
-        Paragraph(
-            "<b>Facebook • Scanner ou cliquer</b><br/>"
-            f'<link href="{safe_fb_href}" color="#0A1E46"><u>{safe_fb_label}</u></link>',
-            fb_text_style,
-        )
-    )
-
-    fb_right_cell = Table(
-        [[fb_info_lines, "", qr_fb or ""]],
-        colWidths=[6.9 * cm, 0.35 * cm, 1.65 * cm],
-    )
-    fb_right_cell.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("ALIGN", (0, 0), (0, 0), "RIGHT"),
-            ("ALIGN", (2, 0), (2, 0), "CENTER"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ])
-    )
-
-    top_logos_table = Table(
-        [[img_fr or "", img_ft_top or "", fb_right_cell]],
-        colWidths=[3.5 * cm, 6.2 * cm, 8.9 * cm],
-    )
-    top_logos_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("ALIGN", (0, 0), (0, 0), "LEFT"),
-            ("ALIGN", (1, 0), (1, 0), "CENTER"),
-            ("ALIGN", (2, 0), (2, 0), "RIGHT"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ])
-    )
-    elements.append(top_logos_table)
-
-    banner_data = [[
-        Paragraph(
-            "FRANCE TRAVAIL — AGENCE DE COURNON-D'AUVERGNE<br/>"
-            f'<font size="10.5">AGENDA DES ÉVÉNEMENTS À VENIR • {escape_xml(periode_titre)}</font>',
-            header_title_style,
-        )
-    ]]
-    banner_table = Table(banner_data, colWidths=[page_w])
-    banner_table.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), BLEU_FT),
-            ("TOPPADDING", (0, 0), (-1, -1), 7),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-            ("LEFTPADDING", (0, 0), (-1, -1), 12),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-        ])
-    )
-    elements.append(banner_table)
-    elements.append(Spacer(1, 0.16 * cm))
 
     releve_str = escape_xml(format_date_heure_fr(now_dt))
     elements.append(
@@ -941,16 +921,10 @@ def build_newsletter_pdf(
             elements.append(suite_table)
           elements.append(Spacer(1, ESPACE_ENTRE_BLOCS_CM * cm))
 
-    def on_first_page(canv, doc_obj):
-      pass
-
-    def on_later_pages(canv, doc_obj):
-      draw_repeated_top_logos(canv, doc_obj)
-
     doc.build(
         elements,
-        onFirstPage=on_first_page,
-        onLaterPages=on_later_pages,
+        onFirstPage=draw_identical_header,
+        onLaterPages=draw_identical_header,
         canvasmaker=lambda *args, **kwargs: _NumberedCanvas(
             *args,
             footer_draw_fn=draw_last_page_footer,
