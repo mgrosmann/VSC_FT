@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       start_date:
-        description: "Date de debut (YYYY-MM-DD, vide = option.txt ou aujourd'hui)"
+        description: "Date de debut (YYYY-MM-DD, vide = aujourd'hui)"
         required: false
         default: ""
       nb_event:
-        description: "Nombre d'evenements (vide = option.txt ou 8)"
+        description: "Nombre d'evenements (vide = 8)"
         required: false
         default: ""
 
@@ -54,7 +54,15 @@ jobs:
           git add data/evenements.csv data/description.csv
           if ! git diff --cached --quiet; then
             git commit -m "MAJ evenements.csv et description.csv"
-            git push
+            for i in 1 2 3; do
+              if git pull --rebase origin main && git push; then
+                break
+              fi
+              if [ "$i" -eq 3 ]; then
+                exit 1
+              fi
+              sleep 2
+            done
           else
             echo "Aucun changement sur evenements.csv ou description.csv."
           fi
