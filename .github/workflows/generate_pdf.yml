@@ -1,7 +1,7 @@
 name: Generer la newsletter PDF
 
 on:
-  workflow_dispatch: # Permet de lancer la generation manuellement via un bouton dans le navigateur
+  workflow_dispatch:
 
 jobs:
   build-pdf:
@@ -21,19 +21,23 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Recreer config/login.json depuis les secrets
+      - name: Creer config/login.json depuis le secret
         env:
-          FT_CLIENT_ID: ${{ secrets.FT_CLIENT_ID }}
-          FT_CLIENT_SECRET: ${{ secrets.FT_CLIENT_SECRET }}
+          SECRET_LOGIN: ${{ secrets.SECRET_LOGIN }}
         run: |
           mkdir -p config
-          printf '{"client_id": "%s", "client_secret": "%s"}\n' "$FT_CLIENT_ID" "$FT_CLIENT_SECRET" > config/login.json
+          printf '%s\n' "$SECRET_LOGIN" > config/login.json
 
       - name: Executer les scripts de la newsletter
         run: |
           python script/import_info_month.py
           python script/get_description.py
           python script/make_pdf.py
+
+      - name: Supprimer config/login.json du runner
+        if: always()
+        run: |
+          rm -f config/login.json
 
       - name: Publier le PDF en telechargement (Artifact)
         uses: actions/upload-artifact@v4
