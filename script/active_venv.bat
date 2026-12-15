@@ -56,10 +56,7 @@ call "venv\Scripts\activate.bat"
 
 echo === Installation des dependances ===
 python -m pip install --upgrade pip
-if exist "requirements.txt" (
-    pip install -r requirements.txt
-) else (
-    pip install requests qrcode Pillow reportlab
+pip install requests qrcode Pillow reportlab
 )
 
 if errorlevel 1 (
