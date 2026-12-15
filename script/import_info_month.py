@@ -536,7 +536,6 @@ def fetch_events_to_csv(output_csv=DEFAULT_OUTPUT_CSV):
           clean_desc,
       ])
       compteur += 1
-
   print(f"✅ Succès ! {compteur} événements enregistrés dans '{output_csv}'.")
 
 
