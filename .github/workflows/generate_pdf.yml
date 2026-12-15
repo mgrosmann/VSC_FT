@@ -51,20 +51,36 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/evenements.csv data/description.csv
-          if ! git diff --cached --quiet; then
-            git commit -m "MAJ evenements.csv et description.csv"
-            for i in 1 2 3; do
-              if git pull --rebase origin main && git push; then
-                break
-              fi
-              if [ "$i" -eq 3 ]; then
-                exit 1
-              fi
-              sleep 2
-            done
-          else
+
+          git add -- data/evenements.csv data/description.csv
+          if git diff --cached --quiet; then
             echo "Aucun changement sur evenements.csv ou description.csv."
+            exit 0
+          fi
+
+          git commit -m "MAJ evenements.csv et description.csv"
+
+          STASHED=0
+          if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+            git stash push --include-untracked -m "temp-runner-changes" >/dev/null
+            STASHED=1
+          fi
+
+          for i in 1 2 3; do
+            if git pull --rebase origin main && git push; then
+              break
+            fi
+            if [ "$i" -eq 3 ]; then
+              if [ "$STASHED" -eq 1 ]; then
+                git stash pop >/dev/null || true
+              fi
+              exit 1
+            fi
+            sleep 2
+          done
+
+          if [ "$STASHED" -eq 1 ]; then
+            git stash pop >/dev/null || true
           fi
 
       - name: Publier le PDF et les CSV en telechargement (Artifact)
