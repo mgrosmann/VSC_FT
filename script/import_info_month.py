@@ -84,6 +84,20 @@ def load_credentials(login_path=DEFAULT_LOGIN_JSON):
   )
 
 
+def _parse_positive_int(raw_val, source_label):
+  cleaned = str(raw_val or "").strip().strip("'\"")
+  if not cleaned:
+    return None
+  try:
+    parsed = int(cleaned)
+    if parsed > 0:
+      return parsed
+    print(f"⚠️ Valeur {source_label} non positive ('{cleaned}'), ignorée.")
+  except ValueError:
+    print(f"⚠️ Valeur {source_label} invalide ('{cleaned}'), ignorée.")
+  return None
+
+
 def load_options(option_path=DEFAULT_OPTION_TXT):
   """Lit option.txt à la racine (date='YYYY-MM-DD' et nb_event='8')."""
   options = {"date": None, "nb_event": None}
@@ -102,23 +116,30 @@ def load_options(option_path=DEFAULT_OPTION_TXT):
       if key in ("date", "start_date"):
         options["date"] = val or None
       elif key in ("nb_event", "max_events", "nb_events"):
-        if val:
-          try:
-            parsed_nb = int(val)
-            if parsed_nb > 0:
-              options["nb_event"] = parsed_nb
-            else:
-              print(
-                  f"⚠️ Valeur nb_event non positive ('{val}'), valeur par défaut"
-                  " conservée."
-              )
-          except ValueError:
-            print(
-                f"⚠️ Valeur nb_event invalide ('{val}'), valeur par défaut"
-                " conservée."
-            )
+        parsed_nb = _parse_positive_int(val, "nb_event dans option.txt")
+        if parsed_nb is not None:
+          options["nb_event"] = parsed_nb
 
   return options
+
+
+def resolve_max_events(option_nb_event=None):
+  """Détermine le nombre max d'événements : NB_EVENT / arg 2 > option.txt > défaut."""
+  env_nb = os.environ.get("NB_EVENT", "").strip()
+  if env_nb:
+    parsed_env = _parse_positive_int(env_nb, "NB_EVENT")
+    if parsed_env is not None:
+      return parsed_env
+
+  if len(sys.argv) > 2:
+    parsed_arg = _parse_positive_int(sys.argv[2], "argument nb_event")
+    if parsed_arg is not None:
+      return parsed_arg
+
+  if option_nb_event is not None:
+    return option_nb_event
+
+  return DEFAULT_MAX_EVENTS
 
 
 def get_access_token(client_id, client_secret):
@@ -321,8 +342,170 @@ def prompt_start_date(option_date=None):
       sys.argv[1].strip() if len(sys.argv) > 1 else ""
   )
   if env_or_arg:
+    cleaned_env = env_or_arg.strip("'\"")
     try:
-      return datetime.strptime(env_or_arg, "%Y-%m-%d").date()
+      return datetime.strptime(cleaned_env, "%Y-%m-%d").date()
     except ValueError:
       print(
           f"⚠️ Date START_DATE/argument invalide ('{env_or_arg}'), "
+          f"vérification de option.txt ou date du jour."
+      )
+
+  if option_date:
+    try:
+      return datetime.strptime(option_date, "%Y-%m-%d").date()
+    except ValueError:
+      print(
+          f"⚠️ Date invalide dans option.txt ('{option_date}'), "
+          f"utilisation de la date du jour ({today_str})."
+      )
+      return datetime.strptime(today_str, "%Y-%m-%d").date()
+
+  if not sys.stdin or not sys.stdin.isatty():
+    print(f"Mode non interactif : date de début fixée à {today_str}.")
+    return datetime.strptime(today_str, "%Y-%m-%d").date()
+
+  while True:
+    try:
+      raw = input(
+          f"Date de début au format YYYY-MM-DD [défaut: {today_str}] : "
+      ).strip()
+    except EOFError:
+      return datetime.strptime(today_str, "%Y-%m-%d").date()
+    target = raw or today_str
+    try:
+      return datetime.strptime(target, "%Y-%m-%d").date()
+    except ValueError:
+      print("⚠️ Format invalide. Exemple attendu : 2027-01-04")
+
+
+def fetch_events_to_csv(output_csv=DEFAULT_OUTPUT_CSV):
+  output_csv = Path(output_csv)
+  output_csv.parent.mkdir(parents=True, exist_ok=True)
+
+  options = load_options()
+  max_events = resolve_max_events(options.get("nb_event"))
+  start_date = prompt_start_date(options.get("date"))
+  start_dt_local = datetime(
+      start_date.year,
+      start_date.month,
+      start_date.day,
+      0,
+      0,
+      0,
+      tzinfo=get_zoneinfo("Europe/Paris"),
+  )
+
+  print("\nAuthentification en cours...")
+  client_id, client_secret = load_credentials()
+  token = get_access_token(client_id, client_secret)
+
+  headers = {
+      "Authorization": f"Bearer {token}",
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+  }
+  params = {"page": 0, "size": 100}
+
+  collected = []
+  seen_ids = set()
+
+  print(
+      f"Recherche des {max_events} prochains événements à Cournon (63800) à"
+      f" partir du {start_date.isoformat()}..."
+  )
+
+  for offset in range(MAX_MONTHS_AHEAD):
+    if len(collected) >= max_events:
+      break
+
+    yr, mo = add_months(start_date.year, start_date.month, offset)
+    _, last_day = calendar.monthrange(yr, mo)
+    month_start = f"{yr}-{mo:02d}-01"
+    if offset == 0 and start_date.day > 1:
+      month_start = start_date.isoformat()
+    month_end = f"{yr}-{mo:02d}-{last_day:02d}"
+
+    payload = {
+        "dateDebut": month_start,
+        "dateFin": month_end,
+        "codePostal": ["63800"],
+    }
+
+    response = requests.post(
+        API_SEARCH_URL, headers=headers, params=params, json=payload
+    )
+    if response.status_code not in (200, 206):
+      print(
+          f"⚠️ Erreur API sur {yr}-{mo:02d} ({response.status_code}) :"
+          f" {response.text}"
+      )
+      continue
+
+    results = response.json().get("content", [])
+    if not results:
+      continue
+
+    for event in results:
+      if not is_lieu_cournon(event):
+        continue
+      ev_dt = get_event_sort_dt(event)
+      if ev_dt < start_dt_local:
+        continue
+      ev_id = str(event.get("id") or "")
+      if ev_id and ev_id in seen_ids:
+        continue
+      if ev_id:
+        seen_ids.add(ev_id)
+      collected.append((ev_dt, event))
+
+  collected.sort(key=lambda item: item[0])
+  selected = [ev for _, ev in collected[:max_events]]
+
+  if not selected:
+    print(
+        "⚠️ Aucun événement trouvé à Cournon à partir de cette date sur les"
+        f" {MAX_MONTHS_AHEAD} prochains mois."
+    )
+    return
+
+  with open(output_csv, mode="w", encoding="utf-8-sig", newline="") as f:
+    writer = csv.writer(f, delimiter=";")
+    writer.writerow([
+        "titre",
+        "type",
+        "date",
+        "heure_debut",
+        "heure_fin",
+        "agence",
+        "lieu",
+        "adresse",
+        "places_physique",
+        "inscrits_physique",
+        "places_distanciel",
+        "inscrits_distanciel",
+        "url",
+        "resume_description",
+    ])
+
+    compteur = 0
+    for event in selected:
+      ev_id = event.get("id")
+      detail = get_event_detail(ev_id, headers)
+      merged = (
+          {**event, **detail}
+          if isinstance(detail, dict) and detail
+          else event
+      )
+
+      titre = merged.get("titre", "Sans titre")
+      event_type = extract_event_type(merged)
+      date_str, h_deb, h_fin = format_event_dates(merged)
+
+      agence = merged.get("libelleEtablissement", "Non précisée")
+      ville = merged.get("ville") or "Cournon-d'Auvergne"
+      cp = merged.get("codePostal") or "63800"
+      lieu_ville = f"{ville} ({cp})"
+
+      adresse = extract_lieu_detaille(merged)
+      p_phys, i_

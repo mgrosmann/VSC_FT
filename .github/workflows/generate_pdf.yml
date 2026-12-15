@@ -2,6 +2,15 @@ name: Generer la newsletter PDF
 
 on:
   workflow_dispatch:
+    inputs:
+      start_date:
+        description: "Date de debut (YYYY-MM-DD, vide = option.txt ou aujourd'hui)"
+        required: false
+        default: ""
+      nb_event:
+        description: "Nombre d'evenements (vide = option.txt ou 8)"
+        required: false
+        default: ""
 
 jobs:
   build-pdf:
@@ -28,6 +37,8 @@ jobs:
       - name: Executer les scripts de la newsletter
         env:
           SECRET_LOGIN: ${{ secrets.SECRET_LOGIN }}
+          START_DATE: ${{ inputs.start_date }}
+          NB_EVENT: ${{ inputs.nb_event }}
         run: |
           python script/import_info_month.py
           python script/get_description.py
