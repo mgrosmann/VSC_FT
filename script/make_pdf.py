@@ -850,11 +850,10 @@ def build_newsletter_pdf(
             )
           if url:
             safe_href = escape_xml(url)
-            safe_label = escape_xml(url)
             session_left.append(
                 Paragraph(
                     "<b>Inscription créneau :</b> "
-                    f'<link href="{safe_href}" color="#0A1E46"><u>{safe_label}</u></link>',
+                    f'<link href="{safe_href}" color="#0A1E46"><u>Cliquez ici</u></link>',
                     event_link_style,
                 )
             )
