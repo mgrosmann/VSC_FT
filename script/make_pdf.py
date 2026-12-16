@@ -1,6 +1,6 @@
 import csv
 from datetime import datetime
-import os
+import oses
 from pathlib import Path
 import re
 import tempfile
@@ -34,7 +34,7 @@ DEFAULT_DESC_CSV = DATA_DIR / "description.csv"
 DEFAULT_FB_URL_FILE = CONFIG_DIR / "fb.url"
 DEFAULT_OUTPUT_PDF = PROJECT_ROOT / "newsletter_cournon.pdf"
 
-ESPACE_ENTRE_BLOCS_CM = 1.15
+ESPACE_ENTRE_BLOCS_CM = 0.45
 
 JOURS_FR = [
     "lundi",
