@@ -813,15 +813,16 @@ def build_newsletter_pdf(
                   event_adresse_top_style,
               )
           )
-        if desc:
+                if desc:
           intro_bloc.append(Paragraph(desc, event_desc_top_style))
-        intro_bloc.append(
-            Paragraph(
-                f"Il y a {nb_creneaux} {mot_creneau} disponible"
-                f"{'s' if nb_creneaux > 1 else ''} :",
-                creneaux_header_style,
-            )
-        )
+        if nb_creneaux > 1:
+          intro_bloc.append(
+              Paragraph(
+                  f"Il y a {nb_creneaux} créneaux disponibles :",
+                  creneaux_header_style,
+              )
+          )
+
 
         session_rows_built = []
         for s_num, (idx, row) in enumerate(sessions, start=1):
