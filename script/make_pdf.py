@@ -9,7 +9,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 # --- CONFIGURATION DES COULEURS ET STYLES ---
 COULEUR_PRIMAIRE = colors.HexColor("#1D3557")  # Bleu nuit élégant
-COULEUR_ SECONDAIRE = colors.HexColor("#457B9D")  # Bleu moyen
+COULEUR_SECONDAIRE = colors.HexColor("#457B9D")  # Bleu moyen
 COULEUR_ACCENT = colors.HexColor("#E63946")  # Corail / Rouge vif
 COULEUR_FOND_CLAIR = colors.HexColor("#F1FAEE")  # Blanc cassé / gris très clair
 COULEUR_TEXTE = colors.HexColor("#2B2D42")  # Gris foncé pour le texte courant
