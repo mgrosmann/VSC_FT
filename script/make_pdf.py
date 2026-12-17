@@ -34,7 +34,7 @@ DEFAULT_DESC_CSV = DATA_DIR / "description.csv"
 DEFAULT_FB_URL_FILE = CONFIG_DIR / "fb.url"
 DEFAULT_OUTPUT_PDF = PROJECT_ROOT / "newsletter_cournon.pdf"
 
-ESPACE_ENTRE_BLOCS_CM = 0.45
+ESPACE_ENTRE_BLOCS_CM = 0.5
 
 JOURS_FR = [
     "lundi",
@@ -76,12 +76,13 @@ MOIS_FR_MAJ = {
     12: "DÉCEMBRE",
 }
 
-BLEU_FT = colors.HexColor("#0A1E46")
-BLEU_CLAIR = colors.HexColor("#EEF3FA")
-CORAIL_FT = colors.HexColor("#E63946")
-JAUNE_DOUX = colors.HexColor("#FFF3CD")
-GRIS_TEXTE = colors.HexColor("#2B2D42")
-GRIS_BORDURE = colors.HexColor("#D0D7DE")
+# --- NOUVELLE PALETTE DE COULEURS (Design Moderne / Minimaliste) ---
+BLEU_FT = colors.HexColor("#1A365D")  # Bleu ardoise profond
+BLEU_CLAIR = colors.HexColor("#F7FAFC")  # Gris-bleu très clair (fond)
+CORAIL_FT = colors.HexColor("#319795")  # Sarcelle / Teal moderne (Accent)
+JAUNE_DOUX = colors.HexColor("#EBF8FF")  # Bleu très pâle pour les badges
+GRIS_TEXTE = colors.HexColor("#4A5568")  # Gris neutre lisible
+GRIS_BORDURE = colors.HexColor("#E2E8F0")  # Bordure douce
 
 ADRESSE_FT_COURNON_DEFAUT = (
     "France Travail Cournon-d'Auvergne — 63800 Cournon-d'Auvergne"
@@ -141,7 +142,7 @@ def format_places_from_row(row, now_dt):
     mot_phys = "place" if reste_phys <= 1 else "places"
     lignes.append(
         f"Physique : {i_phys} inscrit / {p_phys} total "
-        f"(il reste {reste_phys} {mot_phys} à la date du {date_str})"
+        f"(il reste {reste_phys} {mot_phys} au {date_str})"
     )
 
   if p_dist > 0 or i_dist > 0:
@@ -149,13 +150,11 @@ def format_places_from_row(row, now_dt):
     mot_dist = "place" if reste_dist <= 1 else "places"
     lignes.append(
         f"Distanciel : {i_dist} inscrit / {p_dist} total "
-        f"(il reste {reste_dist} {mot_dist} à la date du {date_str})"
+        f"(il reste {reste_dist} {mot_dist} au {date_str})"
     )
 
   if not lignes:
-    lignes.append(
-        f"0 inscrit / 0 total (il reste 0 place à la date du {date_str})"
-    )
+    lignes.append(f"0 inscrit / 0 total (il reste 0 place au {date_str})")
 
   return "<br/>".join(lignes)
 
@@ -229,15 +228,14 @@ def escape_xml(text):
 
 
 def format_date_fr(date_text):
-  """Formate la date et l'horaire pour qu'ils ressortent visuellement."""
   if not date_text:
-    return '<font color="#E63946"><b>Date à préciser</b></font>'
+    return '<font color="#319795"><b>Date à préciser</b></font>'
 
   raw = str(date_text).strip()
   dt = parse_date_obj(raw)
   if not dt:
     return (
-        f'<font color="#E63946"><b>{escape_xml(raw.replace("-", " "))}'
+        f'<font color="#319795"><b>{escape_xml(raw.replace("-", " "))}'
         "</b></font>"
     )
 
@@ -254,8 +252,8 @@ def format_date_fr(date_text):
   date_xml = escape_xml(date_lisible.upper())
   horaire_xml = escape_xml(reste_horaire)
   return (
-      f'<font size="10.2" color="#E63946"><b><u>{date_xml}</u></b></font>'
-      f'<font size="9.5" color="#0A1E46"><b>{horaire_xml}</b></font>'
+      f'<font size="10" color="#319795"><b><u>{date_xml}</u></b></font>'
+      f'<font size="9" color="#1A365D"><b>{horaire_xml}</b></font>'
   )
 
 
@@ -312,7 +310,6 @@ def prepare_rl_image(image_path, max_width=None, max_height=None, temp_files=Non
     temp_files.append(tmp_path)
 
   ratio = orig_h / float(orig_w)
-
   w, h = float(orig_w), float(orig_h)
   if max_width and max_height:
     w = float(max_width)
@@ -330,7 +327,7 @@ def prepare_rl_image(image_path, max_width=None, max_height=None, temp_files=Non
   return RLImage(tmp_path, width=w, height=h)
 
 
-def generate_qr_rl_image(url, size_cm=1.55, temp_files=None):
+def generate_qr_rl_image(url, size_cm=1.5, temp_files=None):
   if not url:
     return None
 
@@ -342,7 +339,7 @@ def generate_qr_rl_image(url, size_cm=1.55, temp_files=None):
   )
   qr.add_data(url)
   qr.make(fit=True)
-  qr_img = qr.make_image(fill_color="#0A1E46", back_color="white").convert("RGB")
+  qr_img = qr.make_image(fill_color="#1A365D", back_color="white").convert("RGB")
 
   tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
   tmp_path = tmp.name
@@ -374,25 +371,31 @@ def group_rows_by_type_and_name(rows):
 
 
 def _make_card_table(card_rows, num_session_rows, *_):
-  card_table = Table(card_rows, colWidths=[16.4 * cm, 2.2 * cm], repeatRows=0)
+  card_table = Table(card_rows, colWidths=[16.5 * cm, 2.1 * cm], repeatRows=0)
   style_cmds = [
       ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-      ("BOX", (0, 0), (-1, -1), 0.7, GRIS_BORDURE),
-      ("LINEBEFORE", (0, 0), (0, -1), 3.0, CORAIL_FT),
+      ("BOX", (0, 0), (-1, -1), 1, GRIS_BORDURE),
+      (
+          "LINEBEFORE",
+          (0, 0),
+          (0, -1),
+          4.0,
+          CORAIL_FT,
+      ),  # Ligne verticale accentuée
       ("VALIGN", (0, 0), (-1, -1), "TOP"),
       ("ALIGN", (1, 0), (1, -1), "CENTER"),
       ("SPAN", (0, 0), (1, 0)),
-      ("TOPPADDING", (0, 0), (-1, -1), 4.5),
-      ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
-      ("LEFTPADDING", (0, 0), (-1, -1), 9),
-      ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+      ("TOPPADDING", (0, 0), (-1, -1), 6),
+      ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+      ("LEFTPADDING", (0, 0), (-1, -1), 10),
+      ("RIGHTPADDING", (0, 0), (-1, -1), 8),
   ]
 
   for s_idx in range(num_session_rows):
     row_i = 1 + s_idx
     if s_idx > 0:
       style_cmds.append(
-          ("LINEABOVE", (0, row_i), (1, row_i), 0.4, GRIS_BORDURE)
+          ("LINEABOVE", (0, row_i), (1, row_i), 0.5, GRIS_BORDURE)
       )
 
   card_table.setStyle(TableStyle(style_cmds))
@@ -400,7 +403,6 @@ def _make_card_table(card_rows, num_session_rows, *_):
 
 
 class _NumberedCanvas(canvas.Canvas):
-  """Canvas permettant d'afficher le rappel en fin de dernière page."""
 
   def __init__(self, *args, footer_draw_fn=None, **kwargs):
     super().__init__(*args, **kwargs)
@@ -451,17 +453,18 @@ def build_newsletter_pdf(
 
   try:
     page_w = 18.6 * cm
-    top_margin_cm = 4.15
-    bottom_margin_cm = 2.05
+    top_margin_cm = 4.2
+    bottom_margin_cm = 2.1
 
     styles = getSampleStyleSheet()
 
+    # Nouveaux styles épurés
     header_title_style = ParagraphStyle(
         "HeaderTitle",
         parent=styles["Heading1"],
         fontName="Helvetica-Bold",
-        fontSize=13.5,
-        leading=16.5,
+        fontSize=13,
+        leading=16,
         textColor=colors.white,
         alignment=TA_CENTER,
     )
@@ -470,8 +473,8 @@ def build_newsletter_pdf(
         "FbText",
         parent=styles["Normal"],
         fontName="Helvetica",
-        fontSize=6.3,
-        leading=8.5,
+        fontSize=6.5,
+        leading=9,
         textColor=BLEU_FT,
         alignment=TA_RIGHT,
     )
@@ -480,9 +483,9 @@ def build_newsletter_pdf(
         "QrCaption",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=6.8,
-        leading=8.5,
-        textColor=BLEU_FT,
+        fontSize=6.5,
+        leading=8,
+        textColor=CORAIL_FT,
         alignment=TA_CENTER,
     )
 
@@ -490,11 +493,9 @@ def build_newsletter_pdf(
         "TypeSection",
         parent=styles["Heading2"],
         fontName="Helvetica-Bold",
-        fontSize=10.2,
-        leading=12.8,
+        fontSize=10,
+        leading=12,
         textColor=BLEU_FT,
-        spaceBefore=0,
-        spaceAfter=0,
     )
 
     event_title_style = ParagraphStyle(
@@ -502,21 +503,21 @@ def build_newsletter_pdf(
         parent=styles["Heading2"],
         fontName="Helvetica-Bold",
         fontSize=10.5,
-        leading=13.0,
+        leading=13,
         textColor=BLEU_FT,
-        spaceAfter=2,
+        spaceAfter=3,
     )
 
     event_adresse_top_style = ParagraphStyle(
         "EventAdresseTop",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.3,
-        leading=10.6,
+        fontSize=8,
+        leading=10,
         textColor=BLEU_FT,
         backColor=BLEU_CLAIR,
-        borderPadding=(2, 5, 2, 5),
-        spaceAfter=2.5,
+        borderPadding=(3, 6, 3, 6),
+        spaceAfter=3,
     )
 
     event_desc_top_style = ParagraphStyle(
@@ -524,17 +525,17 @@ def build_newsletter_pdf(
         parent=styles["Normal"],
         fontName="Helvetica",
         fontSize=8.5,
-        leading=11.0,
+        leading=11,
         textColor=GRIS_TEXTE,
-        spaceAfter=2.5,
+        spaceAfter=3,
     )
 
     creneaux_header_style = ParagraphStyle(
         "CreneauxHeader",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=8.6,
-        leading=11.0,
+        fontSize=8.5,
+        leading=11,
         textColor=CORAIL_FT,
         spaceAfter=2,
     )
@@ -543,21 +544,21 @@ def build_newsletter_pdf(
         "SessionMeta",
         parent=styles["Normal"],
         fontName="Helvetica-Bold",
-        fontSize=9.3,
-        leading=12.5,
+        fontSize=9,
+        leading=12,
         textColor=BLEU_FT,
         backColor=JAUNE_DOUX,
-        borderPadding=(2.5, 6, 2.5, 6),
-        spaceAfter=2.5,
+        borderPadding=(3, 6, 3, 6),
+        spaceAfter=3,
     )
 
     event_places_style = ParagraphStyle(
         "EventPlaces",
         parent=styles["Normal"],
         fontName="Helvetica",
-        fontSize=8.1,
-        leading=10.3,
-        textColor=BLEU_FT,
+        fontSize=8,
+        leading=10,
+        textColor=GRIS_TEXTE,
         spaceAfter=2,
     )
 
@@ -565,60 +566,59 @@ def build_newsletter_pdf(
         "TopInfo",
         parent=styles["Normal"],
         fontName="Helvetica",
-        fontSize=8.3,
-        leading=10.8,
+        fontSize=8.2,
+        leading=11,
         textColor=GRIS_TEXTE,
         backColor=BLEU_CLAIR,
-        borderPadding=(4, 7, 4, 7),
+        borderPadding=(5, 8, 5, 8),
     )
 
     event_link_style = ParagraphStyle(
         "EventLink",
         parent=styles["Normal"],
         fontName="Helvetica",
-        fontSize=7.9,
-        leading=10.2,
-        textColor=BLEU_FT,
+        fontSize=8,
+        leading=10,
+        textColor=CORAIL_FT,
         spaceAfter=1,
     )
 
     img_fr_bottom = prepare_rl_image(
-        PICTURE_DIR / "FR.webp", max_height=1.0 * cm, temp_files=temp_files
+        PICTURE_DIR / "FR.webp", max_height=0.9 * cm, temp_files=temp_files
     )
     img_ft_bottom = prepare_rl_image(
-        PICTURE_DIR / "ft.webp", max_height=0.95 * cm, temp_files=temp_files
+        PICTURE_DIR / "ft.webp", max_height=0.85 * cm, temp_files=temp_files
     )
 
     safe_fb_href = escape_xml(fb_url)
     safe_fb_label = escape_xml(fb_url)
 
     def build_top_banner_tables():
-      """Construit la ligne logos + Facebook/QR et le bandeau bleu pour chaque page."""
       fr_img = prepare_rl_image(
-          PICTURE_DIR / "FR.webp", max_height=1.25 * cm, temp_files=temp_files
+          PICTURE_DIR / "FR.webp", max_height=1.1 * cm, temp_files=temp_files
       )
       ft_img = prepare_rl_image(
-          PICTURE_DIR / "ft.webp", max_height=1.15 * cm, temp_files=temp_files
+          PICTURE_DIR / "ft.webp", max_height=1.0 * cm, temp_files=temp_files
       )
       fb_img = prepare_rl_image(
-          PICTURE_DIR / "fb_logo.webp", max_height=0.8 * cm, temp_files=temp_files
+          PICTURE_DIR / "fb_logo.webp", max_height=0.75 * cm, temp_files=temp_files
       )
-      qr_img = generate_qr_rl_image(fb_url, size_cm=1.5, temp_files=temp_files)
+      qr_img = generate_qr_rl_image(fb_url, size_cm=1.4, temp_files=temp_files)
 
       fb_lines = []
       if fb_img:
         fb_lines.append(fb_img)
       fb_lines.append(
           Paragraph(
-              "<b>Facebook • Scanner ou cliquer</b><br/>"
-              f'<link href="{safe_fb_href}" color="#0A1E46"><u>{safe_fb_label}</u></link>',
+              "<b>Suivez-nous sur Facebook</b><br/>"
+              f'<link href="{safe_fb_href}" color="#319795"><u>{safe_fb_label}</u></link>',
               fb_text_style,
           )
       )
 
       right_cell = Table(
           [[fb_lines, "", qr_img or ""]],
-          colWidths=[6.9 * cm, 0.35 * cm, 1.65 * cm],
+          colWidths=[6.8 * cm, 0.4 * cm, 1.5 * cm],
       )
       right_cell.setStyle(
           TableStyle([
@@ -634,7 +634,7 @@ def build_newsletter_pdf(
 
       logos_tbl = Table(
           [[fr_img or "", ft_img or "", right_cell]],
-          colWidths=[3.5 * cm, 6.2 * cm, 8.9 * cm],
+          colWidths=[3.2 * cm, 6.5 * cm, 8.9 * cm],
       )
       logos_tbl.setStyle(
           TableStyle([
@@ -653,7 +653,7 @@ def build_newsletter_pdf(
           [[
               Paragraph(
                   "FRANCE TRAVAIL — AGENCE DE COURNON-D'AUVERGNE<br/>"
-                  f'<font size="10.5">AGENDA DES ÉVÉNEMENTS À VENIR • {escape_xml(periode_titre)}</font>',
+                  f'<font size="10"><b>AGENDA DES ÉVÉNEMENTS • {escape_xml(periode_titre)}</b></font>',
                   header_title_style,
               )
           ]],
@@ -662,39 +662,36 @@ def build_newsletter_pdf(
       banner_tbl.setStyle(
           TableStyle([
               ("BACKGROUND", (0, 0), (-1, -1), BLEU_FT),
-              ("TOPPADDING", (0, 0), (-1, -1), 7),
-              ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-              ("LEFTPADDING", (0, 0), (-1, -1), 12),
-              ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+              ("TOPPADDING", (0, 0), (-1, -1), 8),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+              ("LEFTPADDING", (0, 0), (-1, -1), 10),
+              ("RIGHTPADDING", (0, 0), (-1, -1), 10),
           ])
       )
       return logos_tbl, banner_tbl
 
     def draw_identical_header(canv, doc_obj):
-      """Dessine exactement le même bandeau complet en haut de chaque page."""
       canv.saveState()
       logos_tbl, banner_tbl = build_top_banner_tables()
-
       w_top, h_top = logos_tbl.wrapOn(canv, page_w, 5 * cm)
       w_ban, h_ban = banner_tbl.wrapOn(canv, page_w, 5 * cm)
 
-      y_top = doc_obj.pagesize[1] - 0.5 * cm - h_top
+      y_top = doc_obj.pagesize[1] - 0.4 * cm - h_top
       logos_tbl.drawOn(canv, doc_obj.leftMargin, y_top)
 
-      y_ban = y_top - 0.08 * cm - h_ban
+      y_ban = y_top - 0.05 * cm - h_ban
       banner_tbl.drawOn(canv, doc_obj.leftMargin, y_ban)
       canv.restoreState()
 
     def draw_last_page_footer(canv):
-      """Dessine le rappel de fin ancré tout en bas de la dernière page."""
       canv.saveState()
       left_x = 1.2 * cm
       center_x = left_x + page_w / 2.0
-      y_text = 0.45 * cm
-      y_logos = 0.75 * cm
+      y_text = 0.4 * cm
+      y_logos = 0.7 * cm
 
-      canv.setFont("Helvetica-Oblique", 7.8)
-      canv.setFillColor(colors.grey)
+      canv.setFont("Helvetica-Oblique", 7.5)
+      canv.setFillColor(colors.gray)
       canv.drawCentredString(center_x, y_text, FOOTER_TEXT)
 
       gap = 0.4 * cm
@@ -733,21 +730,18 @@ def build_newsletter_pdf(
     )
 
     elements = []
-
     releve_str = escape_xml(format_date_heure_fr(now_dt))
     elements.append(
         Paragraph(
-            "Retrouvez ci-dessous les ateliers, réunions d'information et"
-            " rencontres organisés sur le secteur de Cournon-d'Auvergne."
-            " Cliquez sur le lien ou scannez simplement le QR code de chaque"
-            " créneau pour vous inscrire.<br/>"
-            '<b><font color="#0A1E46">État des lieux des places disponibles'
-            f" relevé le {releve_str} — susceptible de changer selon les"
-            " inscriptions.</font></b>",
+            "Consultez les ateliers et réunions proposés par notre agence."
+            " Cliquez directement sur les liens ou scannez les QR codes pour"
+            " vous inscrire.<br/>"
+            '<b><font color="#1A365D">Disponibilités relevées le'
+            f" {releve_str} — sujettes à modification.</font></b>",
             top_info_style,
         )
     )
-    elements.append(Spacer(1, 0.14 * cm))
+    elements.append(Spacer(1, 0.15 * cm))
 
     grouped_by_type = group_rows_by_type_and_name(rows)
     for type_label, events_by_name in grouped_by_type.items():
@@ -758,11 +752,11 @@ def build_newsletter_pdf(
       section_header.setStyle(
           TableStyle([
               ("BACKGROUND", (0, 0), (-1, -1), BLEU_CLAIR),
-              ("LINEBEFORE", (0, 0), (0, -1), 3.5, BLEU_FT),
+              ("LINELEFT", (0, 0), (0, -1), 3.0, BLEU_FT),
               ("LEFTPADDING", (0, 0), (-1, -1), 8),
               ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-              ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-              ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+              ("TOPPADDING", (0, 0), (-1, -1), 4),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
           ])
       )
 
@@ -794,8 +788,6 @@ def build_newsletter_pdf(
         desc = escape_xml(raw_desc.strip())
 
         nb_creneaux = len(sessions)
-        mot_creneau = "créneau" if nb_creneaux <= 1 else "créneaux"
-
         adresses_affichee_liste = [
             resolve_adresse_affichage(r.get("adresse", "")) for _, r in sessions
         ]
@@ -809,7 +801,7 @@ def build_newsletter_pdf(
         if adresse_commune:
           intro_bloc.append(
               Paragraph(
-                  f"Adresse : {escape_xml(adresse_unique_affichee)}",
+                  f"Lieu : {escape_xml(adresse_unique_affichee)}",
                   event_adresse_top_style,
               )
           )
@@ -818,11 +810,10 @@ def build_newsletter_pdf(
         if nb_creneaux > 1:
           intro_bloc.append(
               Paragraph(
-                  f"Il y a {nb_creneaux} créneaux disponibles :",
+                  f"Ce module propose {nb_creneaux} créneaux distincts :",
                   creneaux_header_style,
               )
           )
-
 
         session_rows_built = []
         for s_num, (idx, row) in enumerate(sessions, start=1):
@@ -837,15 +828,14 @@ def build_newsletter_pdf(
 
           session_left = [
               Paragraph(
-                  f"• Créneau {s_num} : {date_badge_xml}",
-                  session_meta_style,
+                  f"• Session {s_num} : {date_badge_xml}", session_meta_style
               ),
               Paragraph(places_xml, event_places_style),
           ]
           if not adresse_commune:
             session_left.append(
                 Paragraph(
-                    f"Adresse : {escape_xml(adresse_affichee)}",
+                    f"Lieu : {escape_xml(adresse_affichee)}",
                     event_adresse_top_style,
                 )
             )
@@ -853,17 +843,17 @@ def build_newsletter_pdf(
             safe_href = escape_xml(url)
             session_left.append(
                 Paragraph(
-                    "<b>Inscription créneau :</b> "
-                    f'<link href="{safe_href}" color="#0A1E46"><u>Cliquez ici</u></link>',
+                    "<b>Accès direct :</b> "
+                    f'<link href="{safe_href}" color="#319795"><u>S\'inscrire en ligne</u></link>',
                     event_link_style,
                 )
             )
 
-          qr_img = generate_qr_rl_image(url, size_cm=1.55, temp_files=temp_files)
+          qr_img = generate_qr_rl_image(url, size_cm=1.4, temp_files=temp_files)
           if qr_img:
             session_right = [
                 qr_img,
-                Paragraph(f"QR Créneau {s_num}", qr_caption_style),
+                Paragraph(f"QR #{s_num}", qr_caption_style),
             ]
           else:
             session_right = ""
@@ -873,14 +863,13 @@ def build_newsletter_pdf(
         prefix_items = []
         if card_pos == 0:
           prefix_items.extend([
-              Spacer(1, 0.14 * cm),
+              Spacer(1, 0.15 * cm),
               section_header,
-              Spacer(1, 0.14 * cm),
+              Spacer(1, 0.15 * cm),
           ])
 
         full_table = _make_card_table(
-            [[intro_bloc, ""]] + session_rows_built,
-            len(session_rows_built),
+            [[intro_bloc, ""]] + session_rows_built, len(session_rows_built)
         )
 
         if len(session_rows_built) == 1:
@@ -900,22 +889,22 @@ def build_newsletter_pdf(
           if len(session_rows_built) > 1:
             suite_rows = session_rows_built[1:]
             suite_table = Table(
-                suite_rows, colWidths=[16.4 * cm, 2.2 * cm], repeatRows=0
+                suite_rows, colWidths=[16.5 * cm, 2.1 * cm], repeatRows=0
             )
             suite_cmds = [
                 ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-                ("BOX", (0, 0), (-1, -1), 0.7, GRIS_BORDURE),
-                ("LINEBEFORE", (0, 0), (0, -1), 3.0, CORAIL_FT),
+                ("BOX", (0, 0), (-1, -1), 1, GRIS_BORDURE),
+                ("LINEBEFORE", (0, 0), (0, -1), 4.0, CORAIL_FT),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("ALIGN", (1, 0), (1, -1), "CENTER"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4.5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
-                ("LEFTPADDING", (0, 0), (-1, -1), 9),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
             ]
             for s_idx in range(1, len(suite_rows)):
               suite_cmds.append(
-                  ("LINEABOVE", (0, s_idx), (1, s_idx), 0.4, GRIS_BORDURE)
+                  ("LINEABOVE", (0, s_idx), (1, s_idx), 0.5, GRIS_BORDURE)
               )
             suite_table.setStyle(TableStyle(suite_cmds))
             elements.append(suite_table)
@@ -926,14 +915,12 @@ def build_newsletter_pdf(
         onFirstPage=draw_identical_header,
         onLaterPages=draw_identical_header,
         canvasmaker=lambda *args, **kwargs: _NumberedCanvas(
-            *args,
-            footer_draw_fn=draw_last_page_footer,
-            **kwargs,
+            *args, footer_draw_fn=draw_last_page_footer, **kwargs
         ),
     )
     print(
-        f"Newsletter PDF générée avec succès : '{out_path}' ({len(rows)}"
-        " événements)."
+        f"Newsletter PDF générée avec succès (Nouveau design) : '{out_path}'"
+        f" ({len(rows)} événements)."
     )
   finally:
     for tmp_path in temp_files:
